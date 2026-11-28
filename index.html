@@ -1635,43 +1635,41 @@ function sendOrder(){
   try{window.__saveCustomer&&window.__saveCustomer();}catch(e){}
   const orderNumber=getNextOrderNumber();
   let total=0;
-  let message="🍕 הזמנה חדשה - הפיצה של באר אלחנן\n\n";
+  const LINE="━━━━━━━━━━━━\n";
+  let message="🍕 *הזמנה חדשה* 🍕\n";
   message+="🔢 מספר הזמנה: "+orderNumber+"\n\n";
-  message+="👤 שם: "+name+"\n";
+  message+="👤 שם: *"+name+"*\n";
   message+="📞 טלפון: "+normalizePhone(phone)+"\n";
-  message+="📅 יום איסוף: "+day+"\n";
-  message+="🕡 שעת איסוף: "+pickup+"\n";
+  message+="📅 איסוף: *יום "+day+" בשעה "+pickup+"*\n";
   var payNote=paymentMethod==="מזומן"?"מזומן – ישלם באיסוף":(paymentMethod+" – הלקוח אישר ששילם (כדאי לוודא באפליקציית "+paymentMethod+")");
-  message+="💰 אמצעי תשלום: "+payNote+"\n";
-  message+="📍 באר אלחנן ליד בית הכנסת\n\n";
-  message+="🛒 פירוט ההזמנה:\n\n";
+  message+="💰 תשלום: "+payNote+"\n";
 
-  pizzaItems().forEach((item,index)=>{
+  const list=pizzaItems();
+  const names=set=>[...set].sort((x,y)=>x-y).map(i=>"   • "+pizzaToppings[i].name);
+  const lines_=set=>(set.size?names(set).join("\n"):"   • בלי תוספות")+"\n";
+  list.forEach((item,index)=>{
     total+=item.price;
-    message+="מגש "+(index+1)+": "+item.type+"\n";
-    if(!item.drink)message+="➕ תוספות: "+toppingNames(item.toppings)+"\n";
-    if(item.halves)message+="↔️ חלוקה: "+item.halves+"\n";
-    message+="💰 מחיר: "+item.price+" ₪\n\n";
+    const p=trays[item.ti];
+    const split=p.mode==="half"?" – *חצי חצי*":p.mode==="quarter"?" – *רבעים*":"";
+    message+="\n"+LINE+"🍕 *מגש "+(index+1)+" מתוך "+list.length+": "+item.type+"*"+split+"\n";
+    if(p.mode==="whole")message+=lines_(p.sets.whole);
+    else PARTS[p.mode].forEach(k=>{
+      message+="\n▪️ *"+PART_NAME[k]+":*\n"+lines_(new Set([...p.sets.whole,...p.sets[k]]));
+    });
+    message+="מחיר: "+item.price+" ₪\n";
   });
   const dr=drinkItems();
   if(dr.length){
-    message+="🥤 שתייה ותוספות:\n";
+    message+="\n"+LINE+"🥤 *שתייה ותוספות:*\n";
     dr.forEach(d=>{
       total+=d.price;
-      message+=d.qty+" × "+d.type+" – "+d.price+" ₪\n";
+      message+="   • "+d.qty+" × "+d.type+" – "+d.price+" ₪\n";
     });
-    message+="\n";
   }
-
   const note=$("generalNote").value.trim();
-  const autoNotes=pizzaItems().map((it,i)=>it.autoNote?"מגש "+(i+1)+": "+it.autoNote:"").filter(Boolean);
-  if(note||autoNotes.length){
-    message+="📝 הערה:\n";
-    autoNotes.forEach(n=>{message+=n+"\n";});
-    if(note)message+=note+"\n";
-    message+="\n";
-  }
-  message+="💰 סה״כ: "+total+" ₪";
+  if(note)message+="\n"+LINE+"📝 *הערת לקוח:*\n"+note+"\n";
+  message+="\n"+LINE+"💰 *סה״כ: "+total+" ₪*\n";
+  message+="📍 באר אלחנן ליד בית הכנסת";
   try{
     var hist=[];try{hist=JSON.parse(localStorage.getItem("order_history")||"[]");}catch(e){}
     var lines=pizzaItems().map(function(it,i){return "מגש "+(i+1)+": "+it.type+(it.drink?"":" – "+toppingNames(it.toppings))+(it.halves?" ("+it.halves+")":"");});
@@ -2575,19 +2573,33 @@ body.bar-hidden .music-float{bottom:calc(40px + env(safe-area-inset-bottom,0px))
    return Object.keys(p.sets||{}).some(function(k){return p.sets[k].length>0;});
   });
  }
- function toast(){
+ function toast(d0,left){
   var d=document.createElement("div");
   d.style.cssText="position:fixed;top:calc(10px + env(safe-area-inset-top,0px));left:10px;right:10px;z-index:100000;background:#222;color:#ffd36b;border:1px solid rgba(255,211,107,.6);border-radius:14px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:15px;box-shadow:0 6px 18px rgba(0,0,0,.5)";
-  var s=document.createElement("span");s.textContent="🍕 שחזרנו את ההזמנה שהתחלת";
-  var b=document.createElement("button");b.type="button";b.textContent="התחל מחדש";
+  var s=document.createElement("span");s.textContent="🍕 יש לכם הזמנה קודמת";
+  var b=document.createElement("button");b.type="button";b.textContent="שחזור הזמנה קודמת";
   b.style.cssText="background:transparent;border:1px solid #ffd36b;color:#ffd36b;border-radius:10px;padding:6px 10px;font-weight:700";
-  b.onclick=function(){try{localStorage.removeItem(KEY);}catch(e){}location.reload();};
+  b.onclick=function(){d.remove();apply(d0);save();try{localStorage.removeItem(PREV);}catch(e){}};
   d.appendChild(s);d.appendChild(b);document.body.appendChild(d);
-  setTimeout(function(){d.remove();},7000);
+  setTimeout(function(){d.remove();},left);
  }
+ var PREV="prev_order",SHOW=5*60000;
+ function read(k){try{return JSON.parse(localStorage.getItem(k)||"null");}catch(e){return null;}}
+ function usable(d){return !!(d&&d.ts&&d.trays&&d.trays.length&&hasContent(d));}
+ /* תמיד מתחילים דף חדש; ההזמנה הקודמת מוצעת לשחזור במשך 5 דקות.
+    חריג: אחרי מעבר ל-Bit/PayBox (עד 5 שעות) היא חוזרת לבד, כדי שאפשר יהיה לשלוח אותה */
  function restore(){
-  var d=null;try{d=JSON.parse(localStorage.getItem(KEY)||"null");}catch(e){}
-  if(!d||!d.ts||Date.now()-d.ts>MAX_AGE||!d.trays||!d.trays.length||!hasContent(d))return;
+  /* ההזמנה כבר עברה לוואטסאפ: מתחילים דף נקי להזמנה נוספת */
+  if(read("order_sent")){try{history.scrollRestoration="manual";}catch(e){}
+   var up=function(){window.scrollTo({top:0,behavior:"instant"});};up();window.addEventListener("load",function(){up();setTimeout(up,300);});
+   try{[KEY,PREV,"pay_pending","order_sent"].forEach(function(k){localStorage.removeItem(k);});}catch(e){}return;}
+  var d=read(KEY),pay=read("pay_pending");
+  if(pay&&Date.now()-pay.ts<5*3600000&&usable(d)){apply(d);return;}
+  if(usable(d)){try{localStorage.setItem(PREV,JSON.stringify(d));}catch(e){}}
+  var p=read(PREV);
+  if(usable(p)&&Date.now()-p.ts<SHOW)toast(p,SHOW-(Date.now()-p.ts));
+ }
+ function apply(d){
   restoring=true;
   try{
    trays=d.trays.map(function(p){var n=newPz();n.size=p.size||"family";n.mode=p.mode;n.active=p.active;Object.keys(p.sets||{}).forEach(function(k){if(n.sets[k])n.sets[k]=new Set(p.sets[k]);});return n;});
@@ -2603,7 +2615,6 @@ body.bar-hidden .music-float{bottom:calc(40px + env(safe-area-inset-bottom,0px))
     var day=g("pickupDay");day.value=f.pickupDay;
     if(day.value===f.pickupDay){createPickupTimes();if(f.pickupTime)g("pickupTime").value=f.pickupTime;}
    }
-   toast();
   }catch(e){}
   restoring=false;
  }
@@ -2722,5 +2733,54 @@ document.querySelectorAll(".dhot").forEach(function(b){b.addEventListener("click
 var uc=window.updateCart;window.updateCart=function(){var r=uc.apply(this,arguments);try{badges();}catch(e){}return r;};
 badges();
 })();</script>
+<script>
+/* 5 שעות האפליקציה זוכרת מעבר ל-Bit/PayBox ואת ההזמנה: לחיצה חוזרת על אותו אמצעי = ישר לוואטסאפ */
+(function(){
+ var K="pay_pending",AGE=5*3600000;
+ function get(){try{var p=JSON.parse(localStorage.getItem(K)||"null");return p&&Date.now()-p.ts<AGE?p:null;}catch(e){return null;}}
+ function sig(){
+  return JSON.stringify([
+   pizzaItems().map(function(i){return [i.type,toppingNames(i.toppings),i.halves||"",i.price];}),
+   drinkItems().map(function(d){return [d.type,d.qty];}),
+   ["customerName","customerPhone","pickupDay","pickupTime","generalNote"].map(function(id){return $(id).value.trim();})
+  ]);
+ }
+ ["openBit","openPayBox"].forEach(function(fn){
+  var o=window[fn];
+  window[fn]=function(){
+   var r=o.apply(this,arguments);
+   if(awaitingPay){try{localStorage.removeItem("order_sent");localStorage.setItem(K,JSON.stringify({m:fn==="openBit"?"Bit":"PayBox",ts:Date.now(),sig:sig()}));}catch(e){}}
+   return r;
+  };
+ });
+ var send=window.sendOrder;
+ window.sendOrder=function(){
+  var draft=null;try{draft=localStorage.getItem("draft_order");}catch(e){}
+  var r=send.apply(this,arguments);
+  /* עד שלא נלחץ וואטסאפ ההזמנה נשארת שמורה */
+  if(get()&&draft){try{localStorage.setItem("draft_order",draft);}catch(e){}}
+  return r;
+ };
+ $("waGoBtn").addEventListener("click",function(){try{localStorage.removeItem(K);localStorage.setItem("order_sent","1");}catch(e){}});
+ function backFromWa(){var f=null;try{f=localStorage.getItem("order_sent");}catch(e){}if(f&&document.visibilityState==="visible"){try{history.scrollRestoration="manual";}catch(e){}window.scrollTo(0,0);location.reload();}}
+ document.addEventListener("visibilitychange",backFromWa);
+ window.addEventListener("pageshow",function(e){if(e.persisted)backFromWa();});
+ var choose=window.choosePayment;
+ window.choosePayment=function(m){
+  var p=get();
+  if(!p||p.m!==m||p.sig!==sig())return choose.apply(this,arguments);
+  selectedPayment=m;$("paymentMethod").value=m;
+  $(m==="Bit"?"bitPaidCheckbox":"payboxPaidCheckbox").checked=true;
+  $("waOverlay").classList.remove("show");
+  window.sendOrder();
+  if($("waOverlay").classList.contains("show"))$("waGoBtn").click();
+ };
+ var p=get();
+ if(p&&$("customerName").value){
+  $("paymentHint").textContent="⚠️ ההזמנה עדיין לא נשלחה! שילמתם? לחצו שוב על "+p.m+" לשליחה בוואטסאפ";
+  setTimeout(function(){$("paymentHint").scrollIntoView({block:"center"});},900);
+ }
+})();
+</script>
 </body>
 </html>
